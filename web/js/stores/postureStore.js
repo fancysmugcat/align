@@ -26,7 +26,7 @@ export class PostureStore {
 
   /** How often a reading is committed to history. Live UI still updates at the
    *  device's full rate; this only limits what we persist. */
-  static sampleInterval = 10; // seconds
+  static sampleInterval = 5; // seconds
   /** A day counts toward the streak once the device has been worn this long. */
   static minimumWearMinutes = 10;
   /** History older than this is pruned on load. */
@@ -130,7 +130,7 @@ export class PostureStore {
       this.emitData();
       // Once a minute rather than every five: anything not yet written is
       // invisible to My records and lost if the browser is closed abruptly.
-      if (this.unsavedCount >= 6) this.save();
+      if (this.unsavedCount >= 12) this.save();
     }
   }
 

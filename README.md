@@ -125,7 +125,7 @@ How the numbers are derived, all in `web/js/stores/postureStore.js`:
   side; the card reports the share of off-center samples on each side.
 - **Streak** counts consecutive days with at least 10 minutes of wear. A day
   still in progress doesn't break a streak that ran through yesterday.
-- History is sampled every 10 seconds and kept for 60 days.
+- History is sampled every 5 seconds and kept for 60 days.
 
 ### Where the data lives
 

@@ -75,7 +75,7 @@ enum LeanSide: String, Codable {
 
 // MARK: - Samples
 
-/// One recorded posture reading. Stored roughly every 10 seconds while worn.
+/// One recorded posture reading. Stored roughly every 5 seconds while worn.
 struct PostureSample: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var date: Date

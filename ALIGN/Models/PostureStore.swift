@@ -9,7 +9,7 @@ final class PostureStore: ObservableObject {
 
     /// How often a reading is committed to history. Live UI still updates at the
     /// device's full rate; this only limits what we persist.
-    static let sampleInterval: TimeInterval = 10
+    static let sampleInterval: TimeInterval = 5
     /// A day counts toward the streak once the device has been worn this long.
     static let minimumWearMinutes: Double = 10
     /// History older than this is pruned on load.
@@ -78,7 +78,7 @@ final class PostureStore: ObservableObject {
             lastCommitted = reading.timestamp
             samples.append(sample)
             unsavedCount += 1
-            if unsavedCount >= 30 { save() }
+            if unsavedCount >= 60 { save() }
         }
     }
 
