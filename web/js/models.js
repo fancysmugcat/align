@@ -111,18 +111,18 @@ export function leanFor(roll, threshold = LEAN_THRESHOLD) {
  * runs the motors on PWM now, and these are the duty cycles.
  *
  * The floor is not zero. A coin motor stalls below roughly half power, so
- * Calm sits at 55 rather than somewhere that would feel gentler on paper and
+ * Calm sits at 70 rather than somewhere that would feel gentler on paper and
  * do nothing on a wrist — and the firmware kicks every buzz at full power for
  * a few dozen milliseconds to break static friction before settling to this.
  */
 export const SENSITIVITY = {
   calm: {
     id: 'calm', label: 'Calm',
-    smoothing: 0.92, deadband: 4, leanThreshold: 8, graceMs: 2000, intensity: 55,
+    smoothing: 0.92, deadband: 4, leanThreshold: 8, graceMs: 2000, intensity: 70,
   },
   normal: {
     id: 'normal', label: 'Normal',
-    smoothing: 0.86, deadband: 3, leanThreshold: 6, graceMs: 1000, intensity: 78,
+    smoothing: 0.86, deadband: 3, leanThreshold: 6, graceMs: 1000, intensity: 92,
   },
   quick: {
     id: 'quick', label: 'Quick',
@@ -132,7 +132,7 @@ export const SENSITIVITY = {
 
 /** How the motor strength crosses BLE: a whole percent, never zero. */
 export function intensityPercent(level) {
-  return Math.max(1, Math.min(100, Math.round(level?.intensity ?? 78)));
+  return Math.max(1, Math.min(100, Math.round(level?.intensity ?? 92)));
 }
 
 export const ALL_SENSITIVITIES = [SENSITIVITY.calm, SENSITIVITY.normal, SENSITIVITY.quick];

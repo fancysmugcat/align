@@ -479,7 +479,7 @@ const int MOTOR_RIGHT_CH = 1;
 const unsigned long MOTOR_KICK_MS = 60;
 
 /** Motor strength as a percent of full power; the site sets it per preset. */
-uint8_t motorIntensity = 78;
+uint8_t motorIntensity = 92;
 
 /** Which motors are mid-buzz, so the kick can settle the right ones. */
 bool leftRunning = false;

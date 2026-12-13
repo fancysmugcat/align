@@ -176,7 +176,7 @@ const int MOTOR_PWM_CH   = 0;
 const unsigned long MOTOR_KICK_MS = 60;
 
 /** Percent of full power, pushed from the site with the buzz settings. */
-uint8_t motorIntensity = 78;
+uint8_t motorIntensity = 92;
 bool motorWanted = false;
 unsigned long motorKickUntilMs = 0;
 
