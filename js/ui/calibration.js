@@ -1,4 +1,5 @@
 import { h, createPostureArc, silhouette, icon, Icons } from './components.js';
+import { meanRoll } from '../stores/postureStore.js';
 import { openSheet } from './sheet.js';
 import { ALIGNProtocol } from '../protocol.js';
 
@@ -184,7 +185,7 @@ export function openCalibration({ device, posture }) {
     }
 
     const pitch = samples.reduce((total, reading) => total + reading.pitch, 0) / samples.length;
-    const roll = samples.reduce((total, reading) => total + reading.roll, 0) / samples.length;
+    const roll = meanRoll(samples);
 
     posture.calibrate({ pitch, roll, battery: device.battery, timestamp: new Date() });
     device.send(ALIGNProtocol.Command.calibrate);

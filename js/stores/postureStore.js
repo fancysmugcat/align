@@ -18,8 +18,24 @@ import { scoped } from './profile.js';
  * 2: roll moved from the X axis to the Y axis, so it measures sideways lean
  *    rather than forward slouch.
  * 3: roll negated, so positive means leaning right.
+ * 4: lateral inclination uses both axes perpendicular to the sideways axis.
  */
-const SENSOR_VERSION = 3;
+const SENSOR_VERSION = 4;
+
+// Older boards report full-circle roll. Keep a crossing from +179 to -179
+// a two-degree movement, including while collecting a calibration.
+function wrapDegrees(degrees) {
+  const angle = degrees % 360;
+  if (angle > 180) return angle - 360;
+  if (angle < -180) return angle + 360;
+  return angle;
+}
+
+export function meanRoll(samples) {
+  const origin = samples[0].roll;
+  const sum = samples.reduce((total, sample) => total + wrapDegrees(sample.roll - origin), 0);
+  return wrapDegrees(origin + sum / samples.length);
+}
 
 export class PostureStore {
   // MARK: Tuning
@@ -31,6 +47,26 @@ export class PostureStore {
   static minimumWearMinutes = 10;
   /** History older than this is pruned on load. */
   static retentionDays = 60;
+
+  // Auto re-zero. Straps shift and sensors drift, so a zero taken once can
+  // slowly stop meaning "upright". Every `autoZeroSeconds` the zero is reset
+  // to where the wearer is, but only when the whole window looked like them
+  // sitting centered and still. A blind reset would turn any lean held for
+  // that long into the new zero and erase it from the record, which for a
+  // scoliosis study is exactly the data that matters.
+  /** Length of one re-zero window. */
+  static autoZeroSeconds = 30;
+  /** Every reading in the window must be within this many degrees of zero. */
+  static autoZeroCenterDeg = 5;
+  /** ...and the window's highest and lowest lean within this many of each other. */
+  static autoZeroStillDeg = 3;
+  /** The zero may never wander further than this from the manual calibration,
+   *  so a slow lean cannot be absorbed a few degrees at a time. */
+  static autoZeroMaxDriftDeg = 8;
+  /** A window needs at least this many readings to be trusted. */
+  static autoZeroMinReadings = 20;
+  /** A gap this long (disconnect, sleep) starts the window over. */
+  static autoZeroGapSeconds = 5;
 
   constructor(profileId) {
     /** Every stored value is namespaced so profiles can't see each other's data. */
@@ -88,6 +124,13 @@ export class PostureStore {
   swapSides = false;
   /** Degrees of roll below which a lean is ordinary sway. From Sensitivity. */
   leanThreshold = undefined;
+  /** Turns the 30-second auto re-zero on or off. */
+  autoZero = true;
+  /** Called with the new calibration after an auto re-zero, so the board can
+   *  take the same zero for its buzz. */
+  onAutoZero = null;
+  /** The re-zero window being collected; see trackAutoZero(). */
+  zeroWindow = null;
 
   get isCalibrated() {
     return this.calibration !== null;
@@ -108,20 +151,15 @@ export class PostureStore {
   ingest(reading) {
     if (!this.calibration) return;
 
-    // Applied here and nowhere else, so the gauge, the lean row and the weekly
-    // bias can never disagree about which side you are on.
-    const rollDelta = (reading.roll - this.calibration.roll) * (this.swapSides ? -1 : 1);
-    // Sideways lean only. This used to combine pitch and roll into one total
-    // tilt, which meant the number could climb while the wearer hadn't leaned
-    // at all — and the gauge, which shows direction on a left-right arc, had
-    // no way to place a forward slouch. Measuring the one axis the display can
-    // actually express keeps the number and the knob describing the same
-    // thing.
+    // Keep calibration in sensor coordinates even when the display is flipped.
+    const delta = wrapDegrees(reading.roll - this.calibration.roll);
+    const rollDelta = this.swapSides ? -delta : delta;
     const angle = Math.abs(rollDelta);
 
     const sample = { date: reading.timestamp, angle, roll: rollDelta };
     this.current = sample;
     this.emitLive();
+    this.trackAutoZero(reading, delta);
 
     if ((sample.date.getTime() - this.lastCommitted) / 1000 >= PostureStore.sampleInterval) {
       this.lastCommitted = sample.date.getTime();
@@ -134,21 +172,79 @@ export class PostureStore {
     }
   }
 
+  /**
+   * Collects one re-zero window and, at its end, moves the zero if the wearer
+   * spent all of it centered and still. Any window that fails is simply
+   * dropped and a new one begins; nothing about the zero changes.
+   */
+  trackAutoZero(reading, rollDelta) {
+    if (!this.autoZero || !this.calibration) {
+      this.zeroWindow = null;
+      return;
+    }
+    const now = reading.timestamp.getTime();
+    const w = this.zeroWindow;
+    const fresh = !w || (now - w.last) / 1000 > PostureStore.autoZeroGapSeconds;
+    if (fresh) {
+      this.zeroWindow = {
+        start: now, last: now, count: 1, deltaSum: rollDelta,
+        min: rollDelta, max: rollDelta,
+      };
+      return;
+    }
+    w.last = now;
+    w.count += 1;
+    w.deltaSum += rollDelta;
+    w.min = Math.min(w.min, rollDelta);
+    w.max = Math.max(w.max, rollDelta);
+    if ((now - w.start) / 1000 < PostureStore.autoZeroSeconds) return;
+
+    this.zeroWindow = null;
+    const centered = Math.max(Math.abs(w.min), Math.abs(w.max)) <= PostureStore.autoZeroCenterDeg;
+    const still = w.max - w.min <= PostureStore.autoZeroStillDeg;
+    if (!centered || !still || w.count < PostureStore.autoZeroMinReadings) return;
+
+    const roll = wrapDegrees(this.calibration.roll + w.deltaSum / w.count);
+    const manualRoll = this.calibration.manualRoll ?? this.calibration.roll;
+    if (Math.abs(wrapDegrees(roll - manualRoll)) > PostureStore.autoZeroMaxDriftDeg) return;
+
+    this.setCalibration({
+      pitch: this.calibration.pitch,
+      roll,
+      date: this.calibration.date,
+      manualRoll,
+      autoZeroedAt: new Date(now),
+    });
+    this.onAutoZero?.(this.calibration);
+  }
+
   /** Captures the user's upright posture as the baseline for every future reading. */
   calibrate(reading) {
-    this.calibration = { pitch: reading.pitch, roll: reading.roll, date: new Date() };
-    this.current = { date: new Date(), angle: 0, roll: 0 };
-    writeJSON(this.calibrationKey, {
-      pitch: this.calibration.pitch,
-      roll: this.calibration.roll,
-      date: this.calibration.date.toISOString(),
-      sensorVersion: SENSOR_VERSION,
+    this.zeroWindow = null;
+    this.setCalibration({
+      pitch: reading.pitch, roll: reading.roll, date: new Date(),
+      manualRoll: reading.roll, autoZeroedAt: null,
     });
-    this.emitData();
+    this.current = { date: new Date(), angle: 0, roll: 0 };
     this.emitLive();
   }
 
+  /** Stores a baseline, in memory and on disk. */
+  setCalibration(calibration) {
+    this.calibration = calibration;
+    writeJSON(this.calibrationKey, {
+      pitch: calibration.pitch,
+      roll: calibration.roll,
+      date: calibration.date.toISOString(),
+      manualRoll: calibration.manualRoll,
+      autoZeroedAt: calibration.autoZeroedAt ? calibration.autoZeroedAt.toISOString() : null,
+      sensorVersion: SENSOR_VERSION,
+    });
+    this.emitData();
+  }
+
   clearCalibration() {
+    this.zeroWindow = null;
     this.calibration = null;
     this.current = null;
     removeKey(this.calibrationKey);
@@ -165,7 +261,14 @@ export class PostureStore {
     // insisted they were leaning. Old ones are dropped so the calibration
     // banner comes back rather than the numbers quietly lying.
     if (stored.sensorVersion !== SENSOR_VERSION) return null;
-    return { pitch: stored.pitch, roll: stored.roll, date: new Date(stored.date) };
+    return {
+      pitch: stored.pitch,
+      roll: stored.roll,
+      date: new Date(stored.date),
+      // Baselines saved before auto re-zero existed were all manual.
+      manualRoll: typeof stored.manualRoll === 'number' ? stored.manualRoll : stored.roll,
+      autoZeroedAt: stored.autoZeroedAt ? new Date(stored.autoZeroedAt) : null,
+    };
   }
 
   // MARK: - Derived: daily summaries
