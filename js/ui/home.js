@@ -266,17 +266,47 @@ function createAngleCard(posture, device, settings) {
   // screen says whether the board is streaming or dead. Now it always does.
   const stream = h('p', { class: 'hint gauge-stream' });
 
+  let paused = false;
+  const toggle = h('button', {
+    type: 'button', class: 'pill-button angle-toggle', onClick: togglePause,
+    'aria-label': 'Pause current angle',
+  }, [icon(Icons.pause), 'Pause']);
+  const subtitle = 'Sideways lean from your calibrated upright position';
   const el = card({
     title: 'Current Angle',
-    subtitle: 'How far you are leaning, and which way — forward slouch is not counted',
+    subtitle, action: toggle,
   }, [gauge, verdict, stream]);
+  const status = el.querySelector('.card-subtitle');
+  status.setAttribute('role', 'status');
+
+  function togglePause() {
+    paused = !paused;
+    toggle.replaceChildren(icon(paused ? Icons.play : Icons.pause), paused ? 'Resume' : 'Pause');
+    toggle.setAttribute('aria-label', paused ? 'Resume current angle' : 'Pause current angle');
+    // The raw feed and verdict can be ahead of the smoothed gauge.
+    stream.hidden = paused;
+    if (paused) {
+      arc.freeze();
+      status.textContent = `Paused at ${new Date().toLocaleTimeString()}`;
+      dot.style.background = Theme.ink;
+      title.textContent = 'Display paused';
+      detail.textContent = 'Recording continues while connected.';
+    } else {
+      status.textContent = subtitle;
+      updateLive(true);
+    }
+  }
 
   function isLive() {
     return posture.isCalibrated && device.isUsable && posture.current !== null;
   }
 
-  function updateLive() {
+  function updateLive(snap = false) {
+    // Hold the rendered card across readings and full dashboard refreshes.
+    // Resume stays available even if Bluetooth disconnects while paused.
+    if (paused) return;
     const live = isLive();
+    toggle.disabled = !live || !device.latest;
     const angle = live ? posture.currentAngle : 0;
     const zone = live ? posture.currentZone : PostureZone.good;
 
@@ -285,7 +315,7 @@ function createAngleCard(posture, device, settings) {
     const lean = live && posture.current ? posture.current.roll : 0;
 
     gauge.classList.toggle('gauge--idle', !live);
-    arc.update(angle, zone, lean);
+    arc.update(angle, zone, lean, snap);
 
     dot.style.background = live ? zone.color : Theme.track;
     title.textContent = live

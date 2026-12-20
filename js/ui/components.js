@@ -41,14 +41,15 @@ function appendAll(node, children) {
 }
 
 /** The rounded grey panel every section on the home screen sits in. */
-export function card({ title, subtitle, className = '' }, children = []) {
+export function card({ title, subtitle, action, className = '' }, children = []) {
   const heading = title
     ? h('div', { class: 'card-heading' }, [
       h('h2', { class: 'card-title', text: title }),
       subtitle ? h('p', { class: 'card-subtitle', text: subtitle }) : null,
     ])
     : null;
-  return h('section', { class: `card ${className}`.trim() }, [heading, ...children]);
+  const header = action ? h('div', { class: 'card-header' }, [heading, action]) : heading;
+  return h('section', { class: `card ${className}`.trim() }, [header, ...children]);
 }
 
 export function icon(pathData, size = 16, extraClass = '') {
@@ -59,6 +60,8 @@ export function icon(pathData, size = 16, extraClass = '') {
 }
 
 export const Icons = {
+  pause: 'M5 4h5v16H5zM14 4h5v16h-5z',
+  play: 'M6 3v18l15-9z',
   check: 'M9.6 16.6 5 12l1.4-1.4 3.2 3.2 8-8L19 7.2z',
   chevron: 'M8.8 4.4 16.4 12l-7.6 7.6-1.8-1.8L12.8 12 7 6.2z',
   person: 'M12 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5 4.5A4.5 4.5 0 0 1 11.5 7h1A4.5 4.5 0 0 1 17 11.5V23H7Z',
@@ -218,7 +221,7 @@ export function createPostureArc({
   // twitch of accelerometer noise; 0.25 was still reported as too quick. At
   // 0.12 the gauge glides to a new angle over about half a second.
   const EASING = 0.12;
-  const steadyLabel = steadyReadout();
+  let steadyLabel = steadyReadout();
   /** Below this the move isn't visible, so stop rather than loop forever. */
   const SETTLED = 0.05;
 
@@ -281,12 +284,13 @@ export function createPostureArc({
    * @param {object} zone Which posture band that falls in.
    * @param {number} lean Signed roll: negative leans left, positive right.
    */
-  function update(angle, zone, lean = 0) {
+  function update(angle, zone, lean = 0, snap = false) {
     targetAngle = Number.isFinite(angle) ? angle : 0;
     targetLean = Number.isFinite(lean) ? lean : 0;
     zoneNow = zone;
 
-    if (reduceMotion || !showKnob) {
+    if (snap) steadyLabel = steadyReadout();
+    if (snap || reduceMotion || !showKnob) {
       shownAngle = targetAngle;
       shownLean = targetLean;
       draw();
@@ -295,10 +299,16 @@ export function createPostureArc({
     if (frame === null) frame = requestAnimationFrame(tick);
   }
 
+  // Stop mid-animation without changing the number or redrawing the knob.
+  function freeze() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  }
+
   shownAngle = 0;
   shownLean = 0;
   draw();
-  return { el, update };
+  return { el, update, freeze };
 }
 
 /** The grey seated figure the gauge arcs over. */

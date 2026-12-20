@@ -167,6 +167,7 @@ a { color: var(--green); }
 }
 
 .card-heading { display: flex; flex-direction: column; }
+.card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* ---------------------------------------------------------------- banners */
 
@@ -279,6 +280,16 @@ a { color: var(--green); }
 
 /* ---------------------------------------------------------------- angle */
 
+.angle-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 104px;
+  min-height: 44px;
+  padding: 10px;
+}
+.angle-toggle:disabled { color: var(--ink); background: var(--hairline); }
 .gauge { display: flex; flex-direction: column; align-items: center; padding-top: 12px; }
 .gauge--idle .gauge-arc { opacity: .35; }
 .gauge-arc { width: 100%; max-width: 300px; height: auto; display: block; }
