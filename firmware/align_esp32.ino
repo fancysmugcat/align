@@ -118,19 +118,20 @@ void mpuUpdate(float dt) {
   int16_t ay = Wire.read() << 8 | Wire.read();
   int16_t az = Wire.read() << 8 | Wire.read();
   Wire.read(); Wire.read();                       // temperature, unused
-  int16_t gx = Wire.read() << 8 | Wire.read();
+  Wire.read(); Wire.read();                       // gx, unused
   int16_t gy = Wire.read() << 8 | Wire.read();
   Wire.read(); Wire.read();                       // gz, unused
 
   float axg = ax / 16384.0f, ayg = ay / 16384.0f, azg = az / 16384.0f;
   float accPitch = atan2f(-axg, sqrtf(ayg * ayg + azg * azg)) * 180.0f / PI;
-  float accRoll  = atan2f(ayg, azg) * 180.0f / PI;
+  float accRoll  = atan2f(ayg, hypotf(axg, azg)) * 180.0f / PI;
 
   float gyroPitch = gy / 131.0f;   // deg/s
-  float gyroRoll  = gx / 131.0f;
 
   pitch = FILTER_ALPHA * (pitch + gyroPitch * dt) + (1 - FILTER_ALPHA) * accPitch;
-  roll  = FILTER_ALPHA * (roll  + gyroRoll  * dt) + (1 - FILTER_ALPHA) * accRoll;
+  // Rotation about X is not the lateral inclination rate on a vertical
+  // board. Smooth the inclination directly, as in ALIGN_BLE.
+  roll = 0.70f * roll + 0.30f * accRoll;
 }
 
 // ---------------------------------------------------------------- battery
@@ -263,9 +264,8 @@ void updateBuzz(unsigned long now) {
   }
   if (buzzSeconds == 0) return;
 
-  float dp = pitch - basePitch;
-  float dr = roll - baseRoll;
-  float deviation = sqrtf(dp * dp + dr * dr);
+  // Sideways lean only, matching the website: forward/back tilt is ignored.
+  float deviation = fabsf(roll - baseRoll);
 
   if (deviation < BAD_ANGLE_DEG) {
     badSinceMs = 0;

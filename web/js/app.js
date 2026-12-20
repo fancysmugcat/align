@@ -2,6 +2,7 @@ import { PostureStore } from './stores/postureStore.js';
 import { SettingsStore } from './stores/settingsStore.js';
 import { activeProfile, signOut, initials } from './stores/profile.js';
 import { DeviceManager } from './device.js';
+import { ALIGNProtocol } from './protocol.js';
 import { SheetSync } from './sync.js';
 import { h, icon, Icons } from './ui/components.js';
 import { createHome } from './ui/home.js';
@@ -35,6 +36,12 @@ function boot(profile) {
    * posture store -> Google Sheet.
    */
   device.onReading = (reading) => posture.ingest(reading);
+  // ALIGN_BLE reports a write counter and takes the exact averaged zero
+  // through pushBaseline(). A second calibrate command would overwrite it
+  // with a single reading and buzz every 30 seconds.
+  posture.onAutoZero = () => {
+    if (device.latest?.boardWrites == null) device.send(ALIGNProtocol.Command.calibrate);
+  };
   device.onConnect = () => {
     device.baselineRoll = posture.calibration ? posture.calibration.roll : null;
     device.sendBuzzSetting(settings.buzzInterval);

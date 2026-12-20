@@ -228,8 +228,7 @@ export function createPostureArc({
   function draw() {
     // Position is the *signed* lean, so the knob sits at the top when upright
     // and travels the way you actually lean. The label and colour stay with
-    // the total distance from upright, which is what "bad posture" is measured
-    // on — slouching forward is just as bad with no lean in it at all.
+    // the unsigned lean, which is what "bad posture" is measured on.
     const offset = Math.min(Math.max(shownLean / maxAngle, -1), 1);
     const knobDegrees = ARC_CENTRE + offset * (ARC_END - ARC_CENTRE);
 

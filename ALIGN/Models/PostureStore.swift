@@ -42,7 +42,8 @@ final class PostureStore: ObservableObject {
 
     private var lastCommitted: Date = .distantPast
     private var unsavedCount = 0
-    private let calibrationKey = "align.calibration"
+    // Earlier firmware measured roll against Z alone. Its baseline is incompatible.
+    private let calibrationKey = "align.calibration.lateral"
 
     private var historyURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -66,10 +67,10 @@ final class PostureStore: ObservableObject {
     func ingest(_ reading: DeviceReading) {
         guard let cal = calibration else { return }
 
-        let pitchDelta = reading.pitch - cal.pitch
-        let rollDelta = reading.roll - cal.roll
-        // Total tilt away from upright, combining slouch (pitch) and lean (roll).
-        let angle = (pitchDelta * pitchDelta + rollDelta * rollDelta).squareRoot()
+        let rollDelta = (reading.roll - cal.roll).remainder(dividingBy: 360)
+        // Sideways lean only, matching the website and firmware. Forward/back
+        // tilt (pitch) is ignored: the app tracks left/right lean.
+        let angle = abs(rollDelta)
 
         let sample = PostureSample(date: reading.timestamp, angle: angle, roll: rollDelta)
         current = sample
@@ -272,8 +273,8 @@ final class PostureStore: ObservableObject {
                 guard let stamp = calendar.date(byAdding: .minute, value: 9 * 60 + minute, to: day) else { continue }
                 if stamp > Date() { continue }
                 let wobble = sin(Double(minute) / 17) * 6 + cos(Double(minute) / 5) * 3
-                let angle = max(0.5, base + wobble)
-                let roll = sideBias * (abs(wobble) * 0.6 + 2)
+                let roll = sideBias * max(0.5, base + wobble)
+                let angle = abs(roll)
                 generated.append(PostureSample(date: stamp, angle: angle, roll: roll))
             }
         }

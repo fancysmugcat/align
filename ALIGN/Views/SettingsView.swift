@@ -129,7 +129,7 @@ struct SettingsView: View {
         case .off:
             return "ALIGN will not buzz when your posture slips."
         default:
-            return "ALIGN buzzes for \(settings.buzzInterval.rawValue) second\(settings.buzzInterval.rawValue == 1 ? "" : "s") when you slouch past your upright angle."
+            return "ALIGN buzzes for \(settings.buzzInterval.rawValue) second\(settings.buzzInterval.rawValue == 1 ? "" : "s") when you lean to one side past your upright angle."
         }
     }
 

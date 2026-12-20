@@ -181,12 +181,14 @@ struct CalibrationView: View {
     }
 
     private func finish() {
-        guard !samples.isEmpty else {
+        guard let origin = samples.first?.roll else {
             phase = .intro
             return
         }
         let pitch = samples.map(\.pitch).reduce(0, +) / Double(samples.count)
-        let roll = samples.map(\.roll).reduce(0, +) / Double(samples.count)
+        // Average offsets so readings near +180 and -180 stay together.
+        let offsets = samples.reduce(0.0) { $0 + ($1.roll - origin).remainder(dividingBy: 360) }
+        let roll = (origin + offsets / Double(samples.count)).remainder(dividingBy: 360)
         posture.calibrate(with: DeviceReading(pitch: pitch, roll: roll, battery: device.battery))
         device.send(.calibrate)
         device.send(.testBuzz)

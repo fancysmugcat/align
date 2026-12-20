@@ -95,15 +95,8 @@ unsigned long buzzUntilMs = 0;
 
 // ---------------------------------------------------------------- sensor
 
-// Pitch and roll in degrees, from the accelerometer alone.
-//
-// The original prototype reduced tilt to one number — atan2(sqrt(ax²+ay²), az)
-// — which says how far off vertical you are but not which way. The site needs
-// both: pitch drives the gauge, and the sign of roll is what the
-// "Left or Right?" card reads.
-//
-// If left and right come out swapped, negate rollDeg. If leaning forward reads
-// as leaning back, negate pitchDeg.
+// Roll is the signed lateral inclination used for the gauge and lean
+// direction. Pitch is reported separately for diagnostics.
 void readTilt() {
   if (!imuPresent) {
     // No sensor answering — sweep in and out of bad posture so the link can
@@ -120,16 +113,14 @@ void readTilt() {
   float az = imu.readFloatAccelZ();
 
   float pitchDeg = atan2(-ax, sqrt(ay * ay + az * az)) * 180.0 / PI;
-  float rollDeg  = atan2(ay, az) * 180.0 / PI;
+  float rollDeg  = atan2f(ay, hypotf(ax, az)) * 180.0f / PI;
 
   pitch = SMOOTHING * pitch + (1 - SMOOTHING) * pitchDeg;
   roll  = SMOOTHING * roll  + (1 - SMOOTHING) * rollDeg;
 }
 
 float deviation() {
-  float dp = pitch - basePitch;
-  float dr = roll - baseRoll;
-  return sqrt(dp * dp + dr * dr);
+  return fabsf(roll - baseRoll);
 }
 
 uint8_t batteryPercent() {

@@ -41,8 +41,8 @@ enum PostureZone: String, Codable, CaseIterable {
         switch self {
         case .good: return "You're aligned — keep it up."
         case .fair: return "You're drifting a little. Ease back upright."
-        case .poor: return "You're slouching. Straighten your back."
-        case .bad:  return "Sit up — you're well past your upright angle."
+        case .poor: return "You're leaning to one side. Ease back to center."
+        case .bad:  return "Straighten up — you're leaning well past your center."
         }
     }
 

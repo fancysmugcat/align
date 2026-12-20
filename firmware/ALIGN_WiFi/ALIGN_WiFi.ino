@@ -112,15 +112,8 @@ unsigned long requestCount = 0;
 
 // ---------------------------------------------------------------- sensor
 
-// Pitch and roll in degrees, from the accelerometer alone.
-//
-// The original sketch reduced tilt to a single number —
-// atan2(sqrt(ax²+ay²), az) — which says how far off vertical you are but not
-// which way. The website needs both: pitch drives the angle gauge, and the
-// sign of roll is what the "Left or Right?" card reads.
-//
-// If left and right come out swapped, negate rollDeg. If leaning forward reads
-// as leaning back, negate pitchDeg.
+// Roll is the signed lateral inclination used for the gauge and lean
+// direction. Pitch is reported separately for diagnostics.
 void readTilt() {
   if (!imuPresent) {
     static float t = 0;
@@ -135,16 +128,17 @@ void readTilt() {
   float az = imu.readFloatAccelZ();
 
   float pitchDeg = atan2(-ax, sqrt(ay * ay + az * az)) * 180.0 / PI;
-  float rollDeg  = atan2(ay, az) * 180.0 / PI;
+  float rollDeg  = atan2f(ay, hypotf(ax, az)) * 180.0f / PI;
 
   pitch = SMOOTHING * pitch + (1 - SMOOTHING) * pitchDeg;
   roll  = SMOOTHING * roll  + (1 - SMOOTHING) * rollDeg;
 }
 
+// Sideways lean only, matching the website. Combining pitch and roll here made
+// the board buzz for a forward slouch that the screen scored as fine, and the
+// two disagreeing about what "bad posture" means is worse than either rule.
 float deviation() {
-  float dp = pitch - basePitch;
-  float dr = roll - baseRoll;
-  return sqrt(dp * dp + dr * dr);
+  return fabs(roll - baseRoll);
 }
 
 int batteryPercent() {

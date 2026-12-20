@@ -259,7 +259,7 @@ function createAngleCard(posture, device, settings) {
   // "Current Angle" alone reads as a direction on a device whose other card is
   // called "Left or Right?" — and the needle sweeping leftward as the number
   // grows makes that reading almost irresistible. It is a distance: how far
-  // off upright, combining slouch and lean, never which way.
+  // off center to the side, never which way.
   // Raw pitch and roll, straight off the board. Without this an uncalibrated
   // gauge sits at 0 degrees and never moves — PostureStore.ingest() drops every
   // reading until there is a baseline to measure against — and nothing on

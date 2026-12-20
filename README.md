@@ -115,10 +115,17 @@ range.
 | Developer records — every wearer on this device, password-protected | `web/developer.html`, `web/js/developer.js` (Settings → Data → *Developer database*) |
 | Gauge, lean arc, chart, pill selector | `web/js/ui/components.js` (hand-drawn SVG) |
 
-How the numbers are derived, all in `web/js/stores/postureStore.js`:
+How the firmware and `web/js/stores/postureStore.js` derive the numbers
 
-- **Angle** is the total tilt away from the calibrated upright posture:
-  `sqrt(pitchDelta² + rollDelta²)`, in degrees.
+- **Angle** is the absolute change in sideways inclination from the calibrated
+  upright posture. Pitch is diagnostic only. For the MPU-6050 in ALIGN_BLE
+  and ALIGN_Cloud, X must point sideways. The board computes
+  `atan2(-ax, hypot(ay, az))` in degrees so a near-zero Z reading on a vertical
+  board no longer magnifies small leans. The LSM6DS3 uses Y as sideways.
+- **After updating firmware**, calibrate again in the wearing position.
+  Check the reading at rest and at known 10° tilts in both directions.
+  If the sides are reversed, use **Swap left and right**. A forward tilt
+  alone should leave the reading near zero.
 - **Zones** follow the design's chart bands — 0–10° good, 11–20° fair,
   21–30° poor, 30°+ bad (`zoneFor` in `models.js`).
 - **Lean** uses signed roll. More than 4° off center counts as a lean to that
@@ -278,7 +285,7 @@ Service `a11c0001-…0001`, advertised as `ALIGN`. The standard Battery Service
 (`180f` / `2a19`) is also read if the device exposes it.
 
 `firmware/align_esp32.ino` is the matching Arduino sketch: MPU-6050 over I²C, a
-complementary filter for pitch/roll, 10 Hz notifications, battery from an ADC
+complementary filter for pitch, smoothed lateral roll, 10 Hz notifications, battery from an ADC
 divider, and a vibration motor that fires after posture has been bad for 4
 seconds (with a 15 second cooldown). Wiring is documented at the top of the file.
 

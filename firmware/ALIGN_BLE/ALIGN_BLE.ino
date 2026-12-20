@@ -215,12 +215,8 @@ unsigned long notifiesFailed = 0;
 
 // ---------------------------------------------------------------- sensor
 
-// Pitch and roll in degrees, from the accelerometer alone. The website needs
-// both: pitch drives the angle gauge, and the sign of roll is what the
-// "Left or Right?" card reads.
-//
-// If left and right come out swapped, negate rollDeg. If leaning forward reads
-// as leaning back, negate pitchDeg.
+// Roll is the signed lateral inclination used for the gauge and lean
+// direction. Pitch is reported separately for diagnostics.
 /**
  * Finds the IMU by trying each candidate pin pair in turn, for either sensor.
  *
@@ -313,7 +309,10 @@ bool mpuReadTilt(float &pitchDeg, float &rollDeg) {
   // the band is ever rebuilt the other way round.
   lastAxg = axg;
   lastAyg = ayg;
-  rollDeg  = -atan2f(axg, azg) * 180.0f / PI;
+  // Use the full gravity component perpendicular to X. With a vertical
+  // board az can be almost zero, so atan2(-ax, az) can turn a small lean
+  // into 90 degrees or jump across +/-180 before smoothing.
+  rollDeg  = atan2f(-axg, hypotf(ayg, azg)) * 180.0f / PI;
   pitchDeg = atan2f(-ayg, sqrtf(axg * axg + azg * azg)) * 180.0f / PI;
   return true;
 }
@@ -363,7 +362,7 @@ void readTilt() {
   float az = imu->readFloatAccelZ();
 
   float pitchDeg = atan2(-ax, sqrt(ay * ay + az * az)) * 180.0 / PI;
-  float rollDeg  = atan2(ay, az) * 180.0 / PI;
+  float rollDeg  = atan2f(ay, hypotf(ax, az)) * 180.0f / PI;
 
   pitch = smoothing * pitch + (1 - smoothing) * pitchDeg;
   roll  = smoothing * roll  + (1 - smoothing) * rollDeg;

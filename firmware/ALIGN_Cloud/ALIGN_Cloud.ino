@@ -316,7 +316,10 @@ bool mpuReadTilt(float &pitchDeg, float &rollDeg) {
   // the band is ever rebuilt the other way round.
   lastAxg = axg;
   lastAyg = ayg;
-  rollDeg  = -atan2f(axg, azg) * 180.0f / PI;
+  // Use the full gravity component perpendicular to X. With a vertical
+  // board az can be almost zero, so atan2(-ax, az) can turn a small lean
+  // into 90 degrees or jump across +/-180 before smoothing.
+  rollDeg  = atan2f(-axg, hypotf(ayg, azg)) * 180.0f / PI;
   pitchDeg = atan2f(-ayg, sqrtf(axg * axg + azg * azg)) * 180.0f / PI;
   return true;
 }
@@ -365,7 +368,7 @@ void readTilt() {
     float ay = imu->readFloatAccelY();
     float az = imu->readFloatAccelZ();
     pitchDeg = atan2(-ax, sqrt(ay * ay + az * az)) * 180.0 / PI;
-    rollDeg  = atan2(ay, az) * 180.0 / PI;
+    rollDeg  = atan2f(ay, hypotf(ax, az)) * 180.0f / PI;
   }
 
   pitch = SMOOTHING * pitch + (1 - SMOOTHING) * pitchDeg;
