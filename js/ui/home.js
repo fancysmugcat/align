@@ -4,7 +4,7 @@ import { DeviceManager, isIOS, isIOSBluetoothBrowser, IOS_BLUETOOTH_BROWSER } fr
 import { Theme } from '../theme.js';
 import {
   h, card, icon, Icons, createPostureArc, silhouette, leanArc, angleChart, steadyReadout,
-} from './components.js';
+} from './components.js?v=paused1';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -21,7 +21,7 @@ export function createHome({ posture, device, settings, actions }) {
 
   const banners = h('div', { class: 'banners', style: { display: 'flex', flexDirection: 'column', gap: '14px' } });
   const streak = createStreakCard(posture);
-  const angle = createAngleCard(posture, device, settings);
+  const angle = createAngleCard(posture, device, settings, actions.savePause);
   const progress = createProgressCard(posture, () => range, (next) => {
     range = next;
     progress.refresh();
@@ -241,7 +241,7 @@ function createStreakCard(posture) {
 // MARK: - Current angle
 
 /** Live angle gauge with a good/bad verdict. */
-function createAngleCard(posture, device, settings) {
+function createAngleCard(posture, device, settings, savePause) {
   const arc = createPostureArc({
     arcHeight: 92, lineWidth: 18,
     deadband: () => settings?.sensitivity?.deadband ?? 3,
@@ -267,11 +267,12 @@ function createAngleCard(posture, device, settings) {
   const stream = h('p', { class: 'hint gauge-stream' });
 
   let paused = false;
+  let pausedAt = null;
   const toggle = h('button', {
     type: 'button', class: 'pill-button angle-toggle', onClick: togglePause,
     'aria-label': 'Pause current angle',
   }, [icon(Icons.pause), 'Pause']);
-  const subtitle = 'Sideways lean from your calibrated upright position';
+  const subtitle = 'Pause to save the displayed angle to Google Sheets.';
   const el = card({
     title: 'Current Angle',
     subtitle, action: toggle,
@@ -279,18 +280,25 @@ function createAngleCard(posture, device, settings) {
   const status = el.querySelector('.card-subtitle');
   status.setAttribute('role', 'status');
 
-  function togglePause() {
+  async function togglePause() {
     paused = !paused;
     toggle.replaceChildren(icon(paused ? Icons.play : Icons.pause), paused ? 'Resume' : 'Pause');
     toggle.setAttribute('aria-label', paused ? 'Resume current angle' : 'Pause current angle');
     // The raw feed and verdict can be ahead of the smoothed gauge.
     stream.hidden = paused;
+    if (paused) detail.setAttribute('role', 'status');
+    else detail.removeAttribute('role');
     if (paused) {
-      arc.freeze();
-      status.textContent = `Paused at ${new Date().toLocaleTimeString()}`;
+      const angle = arc.freeze();
+      const date = new Date();
+      pausedAt = date;
+      status.textContent = `Paused at ${date.toLocaleTimeString()}`;
       dot.style.background = Theme.ink;
       title.textContent = 'Display paused';
-      detail.textContent = 'Recording continues while connected.';
+      detail.textContent = 'Saving to Google Sheets…';
+      const message = await savePause(angle, date);
+      // A slow upload must not change a resumed card or a newer pause.
+      if (paused && pausedAt === date) detail.textContent = message;
     } else {
       status.textContent = subtitle;
       updateLive(true);

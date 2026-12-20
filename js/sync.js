@@ -55,6 +55,10 @@ export class SheetSync {
     this.dirty = false;
     this.listeners = new Set();
     this.timer = null;
+    this.pendingKey = `align.pendingPauses:${profile.id}`;
+    const saved = readJSON(this.pendingKey);
+    this.pending = Array.isArray(saved) ? saved : [];
+    this.sending = Promise.resolve();
   }
 
   subscribe(listener) {
@@ -137,12 +141,12 @@ export class SheetSync {
     if (this.timer !== null) return;
 
     // Catch up on anything the last session couldn't send before it closed.
-    if (this.endpoint && this.posture.samples.length > 0) {
+    if (this.endpoint && (this.pending.length || this.posture.samples.length)) {
       this.syncNow({ silent: true });
     }
 
     this.timer = setInterval(() => {
-      if (this.dirty) this.syncNow({ silent: true });
+      if (this.dirty || this.pending.length) this.syncNow({ silent: true });
     }, SYNC_INTERVAL_MINUTES * 60000);
   }
 
@@ -203,7 +207,39 @@ export class SheetSync {
 
   // MARK: - Sending
 
-  async syncNow({ silent = false } = {}) {
+  clearPendingPauses() {
+    this.pending = [];
+    removeKey(this.pendingKey);
+  }
+
+  async savePause(angle, date) {
+    // Apps Script uses name + at for duplicate detection. A pause can share
+    // its millisecond with a scheduled sample, so give it a distinct key.
+    const reading = {
+      at: `${date.toISOString()}|pause`,
+      date: isoDate(date),
+      time: `${clockTime(date)} · Paused`,
+      angle,
+      quality: qualityLabel(angle),
+    };
+    this.pending.push(reading);
+    const persisted = writeJSON(this.pendingKey, this.pending);
+    const result = await this.syncNow({ silent: true, pausesOnly: true });
+    if (result.ok && !this.pending.includes(reading)) return `${angle}° saved to Google Sheets. Recording continues.`;
+    return persisted
+      ? 'Saved on this device. Google Sheets sync pending.'
+      : 'Upload unconfirmed. Keep this page open to retry.';
+  }
+
+  // The deployed script appends rows by looking up the next free row.
+  // Serialize writes so two quick pauses cannot overwrite each other.
+  syncNow(options = {}) {
+    const send = () => this.sendBatch(options);
+    this.sending = this.sending.then(send, send);
+    return this.sending;
+  }
+
+  async sendBatch({ silent = false, pausesOnly = false } = {}) {
     const endpoint = this.endpoint;
     if (!endpoint) {
       this.status = SheetSync.Status.unconfigured;
@@ -211,7 +247,14 @@ export class SheetSync {
       return { ok: false, message: 'No sheet connected yet.' };
     }
 
-    const payload = this.buildPayload();
+    // Keep manual captures out of wear time and the scheduled reading cursor.
+    const pauses = this.pending.slice(0, 1000);
+    const payload = pausesOnly
+      ? { version: 2, token: SHEET_TOKEN, profile: { name: this.profile.name }, readings: [], days: [] }
+      : this.buildPayload();
+    if (pausesOnly && !pauses.length) return { ok: true };
+    const scheduled = payload.readings;
+    payload.readings = [...pauses, ...scheduled];
     if (payload.days.length === 0 && payload.readings.length === 0) {
       this.message = 'Nothing recorded to send yet.';
       this.status = SheetSync.Status.idle;
@@ -222,15 +265,21 @@ export class SheetSync {
     this.status = SheetSync.Status.syncing;
     if (!silent) this.emit();
 
+    if (!pausesOnly) this.dirty = false;
     try {
       const result = await post(endpoint, payload);
+      if (pauses.length) {
+        this.pending = this.pending.filter(row => !pauses.includes(row));
+        if (this.pending.length) writeJSON(this.pendingKey, this.pending);
+        else removeKey(this.pendingKey);
+      }
       // A full batch means more is waiting (a first sync carries the whole
       // history); stay dirty so the next tick sends the rest.
-      this.dirty = payload.readings.length >= READINGS_PER_SYNC;
+      if (scheduled.length >= READINGS_PER_SYNC) this.dirty = true;
       writeJSON(LAST_SYNC_KEY, new Date().toISOString());
       // Only advance once the sheet has confirmed the write, or a failed sync
       // would silently drop the readings it was carrying.
-      const newest = payload.readings[payload.readings.length - 1];
+      const newest = scheduled[scheduled.length - 1];
       if (newest) writeJSON(scopedHighWater(this.profile.id), newest.at);
       this.status = SheetSync.Status.ok;
       this.message = result.rows
@@ -239,6 +288,7 @@ export class SheetSync {
       this.emit();
       return { ok: true, message: this.message };
     } catch (error) {
+      if (!pausesOnly) this.dirty = true;
       this.status = SheetSync.Status.error;
       this.message = error?.message ?? 'Could not reach the sheet.';
       this.emit();
@@ -268,26 +318,15 @@ async function post(endpoint, payload) {
   const body = JSON.stringify(payload);
   const headers = { 'Content-Type': 'text/plain;charset=utf-8' };
 
-  try {
-    const response = await fetch(endpoint, { method: 'POST', headers, body, redirect: 'follow' });
-    if (!response.ok) throw new Error(`Sheet replied ${response.status}`);
-    const text = await response.text();
-    try {
-      const result = JSON.parse(text);
-      if (result.ok === false) throw new Error(result.error ?? 'The sheet rejected the data.');
-      return result;
-    } catch {
-      return {};
-    }
-  } catch (error) {
-    // Some Apps Script deployments answer without CORS headers, which fails the
-    // read even though the write succeeded. Resend opaquely so the row lands.
-    if (error instanceof TypeError) {
-      await fetch(endpoint, { method: 'POST', mode: 'no-cors', headers, body });
-      return {};
-    }
-    throw error;
-  }
+  const response = await fetch(endpoint, {
+    method: 'POST', headers, body, redirect: 'follow', signal: AbortSignal.timeout?.(30000),
+  });
+  if (!response.ok) throw new Error(`Sheet replied ${response.status}`);
+  // An opaque response or a login page is not confirmation. Keep pending
+  // rows for retry with the same keys until Apps Script acknowledges them.
+  const result = await response.json();
+  if (result.ok !== true) throw new Error(result.error ?? 'The sheet rejected the data.');
+  return result;
 }
 
 /** A deployed Apps Script web app, as opposed to a spreadsheet or docs link. */

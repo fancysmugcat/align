@@ -221,6 +221,7 @@ export function createPostureArc({
   // twitch of accelerometer noise; 0.25 was still reported as too quick. At
   // 0.12 the gauge glides to a new angle over about half a second.
   const EASING = 0.12;
+  let displayedAngle = 0;
   let steadyLabel = steadyReadout();
   /** Below this the move isn't visible, so stop rather than loop forever. */
   const SETTLED = 0.05;
@@ -256,10 +257,10 @@ export function createPostureArc({
     // Read per draw, not captured at build time, so changing Sensitivity takes
     // effect without rebuilding the card.
     const band = typeof deadband === 'function' ? deadband() : deadband;
-    const shown = steadyLabel(Math.abs(shownAngle) < band ? 0 : Math.round(shownAngle));
-    label.textContent = `${shown}°`;
+    displayedAngle = steadyLabel(Math.abs(shownAngle) < band ? 0 : Math.round(shownAngle));
+    label.textContent = `${displayedAngle}°`;
     label.setAttribute('fill', zoneNow.color);
-    el.setAttribute('aria-label', `${shown} degrees from upright`);
+    el.setAttribute('aria-label', `${displayedAngle} degrees from upright`);
   }
 
   function tick() {
@@ -303,6 +304,7 @@ export function createPostureArc({
   function freeze() {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
+    return displayedAngle;
   }
 
   shownAngle = 0;
