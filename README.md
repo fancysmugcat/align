@@ -166,9 +166,13 @@ created, so nothing is lost by upgrading.
 
 ## Recording to Google Sheets
 
-Daily rollups go to
-[this spreadsheet](https://docs.google.com/spreadsheets/d/1c_eGhhe6cjcHa3_eNffbmaz8KT7xVE_XTLFEbAm0bzs/edit)
-— one row per person per day, plus a `Profiles` tab summarising each wearer.
+The sheet configured in `web/js/config.js` stores readings on each wearer's
+tab and daily summaries on `Daily`. **Pause** beside **Current Angle** holds
+the displayed gauge and immediately sends its visible whole-degree value.
+The Time column marks these rows with `· Paused` and the local time of the tap.
+**Resume** returns to live readings. Automatic sampling continues throughout.
+Manual captures do not add wear time or change daily averages. Unconfirmed
+captures retry on the next sync or when that profile reopens.
 
 A browser can't write to Sheets directly, so the site posts to a Google Apps
 Script bound to the spreadsheet. There is nothing to configure in the app —

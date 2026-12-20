@@ -3,10 +3,10 @@ import { SettingsStore } from './stores/settingsStore.js';
 import { activeProfile, signOut, initials } from './stores/profile.js';
 import { DeviceManager } from './device.js';
 import { ALIGNProtocol } from './protocol.js';
-import { SheetSync } from './sync.js';
+import { SheetSync } from './sync.js?v=paused1';
 import { h, icon, Icons } from './ui/components.js';
-import { createHome } from './ui/home.js';
-import { openSettings } from './ui/settings.js';
+import { createHome } from './ui/home.js?v=paused1';
+import { openSettings } from './ui/settings.js?v=paused1';
 import { openCalibration } from './ui/calibration.js';
 import { renderSignIn } from './ui/signin.js';
 
@@ -91,6 +91,7 @@ function boot(profile) {
   };
 
   const actions = {
+    savePause: (angle, date) => sync.savePause(angle, date),
     connect: (options) => device.connect(options),
     connectCloud: (code) => device.connectCloud(code),
     connectWiFi: (host) => device.connectWiFi(host || undefined),

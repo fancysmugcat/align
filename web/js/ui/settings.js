@@ -42,7 +42,7 @@ export function openSettings({ device, posture, settings, sync, profile, actions
       deviceCard({ device, posture, settings, actions, close: sheet.close }),
       issuesSection(settings),
       diagnosticsCard(device),
-      dataSection(posture, profile),
+      dataSection(posture, profile, sync),
     ].filter(Boolean);
     body.replaceChildren(...cards);
   }
@@ -392,7 +392,7 @@ function issuesSection(settings) {
 
 // MARK: - Data
 
-function dataSection(posture, profile) {
+function dataSection(posture, profile, sync) {
   return h('section', { class: 'section' }, [
     h('h3', { class: 'section-title', text: 'Data' }),
     h('p', {
@@ -417,6 +417,7 @@ function dataSection(posture, profile) {
       type: 'button', class: 'link-button link-button--danger', text: 'Erase all data',
       onClick: () => {
         if (confirm('Erase this profile\u2019s calibration and history? This cannot be undone.')) {
+          sync.clearPendingPauses();
           posture.resetAll();
         }
       },
