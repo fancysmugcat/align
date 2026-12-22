@@ -124,8 +124,8 @@ export class PostureStore {
   swapSides = false;
   /** Degrees of roll below which a lean is ordinary sway. From Sensitivity. */
   leanThreshold = undefined;
-  /** Turns the 30-second auto re-zero on or off. */
-  autoZero = true;
+  /** Keep a fixed reference for comparisons, even during long, steady leans. */
+  autoZero = false;
   /** Called with the new calibration after an auto re-zero, so the board can
    *  take the same zero for its buzz. */
   onAutoZero = null;
@@ -261,13 +261,15 @@ export class PostureStore {
     // insisted they were leaning. Old ones are dropped so the calibration
     // banner comes back rather than the numbers quietly lying.
     if (stored.sensorVersion !== SENSOR_VERSION) return null;
+    // Older sessions may have moved the zero while the wearer held a lean.
+    // Recover the original reference without changing historical samples.
+    const manualRoll = Number.isFinite(stored.manualRoll) ? stored.manualRoll : stored.roll;
     return {
       pitch: stored.pitch,
-      roll: stored.roll,
+      roll: this.autoZero ? stored.roll : manualRoll,
       date: new Date(stored.date),
-      // Baselines saved before auto re-zero existed were all manual.
-      manualRoll: typeof stored.manualRoll === 'number' ? stored.manualRoll : stored.roll,
-      autoZeroedAt: stored.autoZeroedAt ? new Date(stored.autoZeroedAt) : null,
+      manualRoll,
+      autoZeroedAt: this.autoZero && stored.autoZeroedAt ? new Date(stored.autoZeroedAt) : null,
     };
   }
 
